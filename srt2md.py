@@ -6,8 +6,21 @@ import sys
 from pathlib import Path
 
 
+def parse_timestamp(ts_line):
+    """Extract start timestamp from timestamp line."""
+    # Format: 00:01:23,456 --> 00:01:26,789
+    match = re.match(r'(\d{2}):(\d{2}):(\d{2}),\d{3}', ts_line.strip())
+    if match:
+        h, m, s = match.groups()
+        # Return as HH:MM:SS (drop milliseconds for readability)
+        if h == '00':
+            return f"{m}:{s}"  # MM:SS for times under 1 hour
+        return f"{h}:{m}:{s}"
+    return None
+
+
 def parse_srt(content):
-    """Parse SRT content into list of subtitle entries."""
+    """Parse SRT content into list of (timestamp, text) tuples."""
     # SRT format:
     # 1. Index number
     # 2. Timestamp: HH:MM:SS,mmm --> HH:MM:SS,mmm
@@ -20,13 +33,14 @@ def parse_srt(content):
     for block in blocks:
         lines = block.strip().split('\n')
         if len(lines) >= 3:
-            # Skip index (lines[0]) and timestamp (lines[1])
+            # Parse timestamp from line 1
+            timestamp = parse_timestamp(lines[1])
             # Collect dialog text (remaining lines)
             text = ' '.join(lines[2:])
             # Clean up HTML-style tags like <i>, </i>
             text = re.sub(r'<[^>]+>', '', text)
-            if text.strip():
-                entries.append(text.strip())
+            if text.strip() and timestamp:
+                entries.append((timestamp, text.strip()))
 
     return entries
 
@@ -52,8 +66,8 @@ def srt_to_markdown(srt_path):
     title = path.stem.replace('-', ' ').replace('.', ' ')
     md_lines = [f"# {title}", "", "---", ""]
 
-    for entry in entries:
-        md_lines.append(f"> {entry}")
+    for timestamp, text in entries:
+        md_lines.append(f"**{timestamp}** — {text}")
         md_lines.append("")
 
     return '\n'.join(md_lines)
